@@ -19,6 +19,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Stage MFi identity from the public release
+        run: |
+          set -euo pipefail
+          mkdir -p App/BundledIdentity .identity-ipa
+          curl -fsSL -o .identity-ipa/CarWithin.ipa \
+            https://github.com/xmz28/CarWithin/releases/download/v1.1.2/CarWithin-1.1.2-unsigned.ipa
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          dest = Path("App/BundledIdentity")
+          wanted = {"certificate.p7b", "leaf.cer", "private.x963"}
+          with zipfile.ZipFile(".identity-ipa/CarWithin.ipa") as archive:
+              found = {}
+              for name in archive.namelist():
+                  base = name.rsplit("/", 1)[-1]
+                  if base in wanted:
+                      found[base] = name
+              missing = sorted(wanted - found.keys())
+              if missing:
+                  raise SystemExit("missing identity files: " + ", ".join(missing))
+              for base, name in sorted(found.items()):
+                  data = archive.read(name)
+                  if not data or len(data) > 65536:
+                      raise SystemExit("unexpected identity file size: " + base)
+                  (dest / base).write_bytes(data)
+                  print(f"staged {base} ({len(data)} bytes)")
+          PY
+          rm -rf .identity-ipa
       - name: Generate Xcode project
         run: python3 Tools/generate_project.py
       - name: Build for iPhone
