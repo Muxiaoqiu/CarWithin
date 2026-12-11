@@ -23,6 +23,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var confirmed = false
     private var assembler = ThinkerRideProtocol.JSONStream()
     private var heartbeat: DispatchSourceTimer?
+    private var wake: DispatchWorkItem?
     private var onDevice: ((Device) -> Void)?
     private var onReady: (() -> Void)?
     private var onFailure: ((String) -> Void)?
@@ -84,9 +85,16 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard error == nil, characteristic.isNotifying else { fail(CWL("无法订阅仪表蓝牙通知。")); return }
         let date = DateFormatter(); date.locale = Locale(identifier: "en_US_POSIX"); date.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        ["{\"msg_id\":27,\"func\":\"PAIR\",\"act\":\"get_pairinfo\"}", "{\"msg_id\":13}",
+        ["{\"msg_id\":27,\"func\":\"PAIR\",\"act\":\"get_pairinfo\"}",
+         "{\"msg_id\":27,\"func\":\"TUC\",\"act\":\"GET\"}",
+         "{\"msg_id\":13}",
          "{\"msg_id\":25,\"msg_type\":18,\"msg_source\":2,\"language\":2}",
          "{\"msg_id\":11,\"time\":\"\(date.string(from: Date()))\",\"tag\":-1}"].forEach(enqueue)
+        // MoTou: a dash already paired by 思骑 often never repeats send_pairresult.
+        wake?.cancel()
+        let wake = DispatchWorkItem { [weak self] in self?.acceptPairing() }
+        self.wake = wake
+        queue.asyncAfter(deadline: .now() + 2.2, execute: wake)
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 5)
         timer.setEventHandler { [weak self] in self?.enqueue("{\"msg_id\":25,\"msg_type\":24,\"msg_source\":2,\"status\":1}") }
@@ -95,11 +103,20 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func peripheral(_ p: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard error == nil, let data = characteristic.value else { return }
         for message in assembler.append(data) {
-            if message["act"] as? String == "send_pairresult", (message["result"] as? NSNumber)?.intValue == 1, !confirmed {
-                confirmed = true; mirror(true)
-                let ready = onReady; queue.asyncAfter(deadline: .now() + 0.4) { [weak self] in if self?.stopped == false { ready?() } }
+            if message["act"] as? String == "send_pairresult", (message["result"] as? NSNumber)?.intValue == 1 {
+                acceptPairing()
             }
         }
+    }
+    /// Confirms the session and asks the dash to open the mirror page.
+    /// Already-paired firmware may never send send_pairresult; the delayed wake covers that.
+    private func acceptPairing() {
+        guard !stopped, !confirmed else { return }
+        confirmed = true
+        wake?.cancel(); wake = nil
+        mirror(true)
+        let ready = onReady
+        queue.asyncAfter(deadline: .now() + 0.4) { [weak self] in if self?.stopped == false { ready?() } }
     }
     private func mirror(_ active: Bool) {
         for type in [23, 21] { enqueue("{\"msg_id\":25,\"msg_type\":\(type),\"msg_source\":2,\"status\":\(active ? 1 : 0)}") }
@@ -128,6 +145,8 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
     private func stopInternal() {
         generation += 1; stopped = true; scanRequested = false; central.stopScan(); heartbeat?.cancel(); heartbeat = nil
+        wake?.cancel(); wake = nil
+        wake?.cancel(); wake = nil
         pending.removeAll(); pumping = false; sequence = 0; assembler = .init(); confirmed = false
         if let peripheral { peripheral.delegate = nil; central.cancelPeripheralConnection(peripheral) }
         peripheral = nil; writeCharacteristic = nil; onReady = nil; onDevice = nil; onFailure = nil

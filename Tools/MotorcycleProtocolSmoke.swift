@@ -35,7 +35,7 @@ final class ThinkerRideBLE {
                          .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR,
                          .kove800XEasyConn, .kove450RRHighPerf, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D]),
             (.yunmo, [.kove625X, .moriniXCape1200]),
-            (.thinkerRide, [.kove450Rally, .kove800X, .kove450R]),
+            (.thinkerRide, [.kove450Rally, .kove800X, .kove450R, .kove525X]),
             (.shouqu, [.shouqu, .shouqu5, .shouqu62, .shouqu5JPEG]),
             (.erya, [.koveInstrument, .kove650, .kove450RR]),
             (.kove24, [.kove800XTravel24]),

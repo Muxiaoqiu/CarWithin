@@ -36,10 +36,16 @@ struct DisplayViewArea: Equatable {
 
     // Persisted output ID for the 800X Hard instrument, whose own bar covers the bottom 30 pixels.
     private static let kove800XHardOutputID = 46
+    /// 凯越 525X 思骑，对应摩投 450RR 默认画布：1280×640 帧内 y=78、高 484。
+    private static let kove525XOutputID = 63
     private static func key(_ output: Int) -> String { "carPlayViewArea.\(output)" }
 
     static func load(output: Int, defaults: UserDefaults = .standard) -> DisplayViewArea {
-        guard let values = defaults.array(forKey: key(output)) as? [Int], values.count == 4 else { return output == kove800XHardOutputID ? DisplayViewArea(bottom: 30) : .full }
+        guard let values = defaults.array(forKey: key(output)) as? [Int], values.count == 4 else {
+            if output == kove800XHardOutputID { return DisplayViewArea(bottom: 30) }
+            if output == kove525XOutputID { return DisplayViewArea(top: 78, bottom: 78) }
+            return .full
+        }
         return DisplayViewArea(left: values[0], right: values[1], top: values[2], bottom: values[3])
     }
 
@@ -50,6 +56,49 @@ struct DisplayViewArea: Equatable {
             defaults.set([left, right, top, bottom], forKey: Self.key(output))
         }
     }
+}
+
+/// 实车试推流用的画面尺寸，按输出分别保存。未保存时用型号默认宽高。
+enum StreamCanvas {
+    static let minimumSide = 320
+    static let maximumSide = 1920
+    static let maximumPixels = 1920 * 1080
+
+    struct Size: Equatable {
+        var width: Int
+        var height: Int
+        var isCustom: Bool
+    }
+
+    static func resolve(output: Int, defaultWidth: Int, defaultHeight: Int, defaults: UserDefaults = .standard) -> Size {
+        guard let values = defaults.array(forKey: key(output)) as? [Int], values.count == 2,
+              let size = sanitize(width: values[0], height: values[1]) else {
+            return Size(width: defaultWidth, height: defaultHeight, isCustom: false)
+        }
+        return Size(width: size.width, height: size.height,
+                    isCustom: size.width != defaultWidth || size.height != defaultHeight)
+    }
+
+    static func save(output: Int, width: Int, height: Int, defaults: UserDefaults = .standard) {
+        guard let size = sanitize(width: width, height: height) else { return }
+        defaults.set([size.width, size.height], forKey: key(output))
+    }
+
+    static func clear(output: Int, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(output))
+    }
+
+    /// 偶数，每边 320–1920，总像素不超过 1920×1080。放不下时先缩小宽，再缩小高。
+    static func sanitize(width: Int, height: Int) -> (width: Int, height: Int)? {
+        func even(_ value: Int) -> Int { min(maximumSide, max(minimumSide, value)) & ~1 }
+        var width = even(width), height = even(height)
+        while width * height > maximumPixels && width > minimumSide { width -= 2 }
+        while width * height > maximumPixels && height > minimumSide { height -= 2 }
+        guard width * height <= maximumPixels else { return nil }
+        return (width, height)
+    }
+
+    private static func key(_ output: Int) -> String { "streamCanvas.\(output)" }
 }
 
 #if canImport(UIKit)

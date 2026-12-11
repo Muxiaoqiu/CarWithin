@@ -6,7 +6,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case kove625X, moriniXCape1200, kove450Rally, kove800X, shouqu, koveInstrument, ns150la, sundiroNS125LA, ns150gx25, wuyangNWG150
     case zongshenRT150E, kove450RRManIsland2, shouqu5, shouqu62, shouqu5JPEG, ufr150vvl
 
-    case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove450RR, kove450RRHighPerf
+    case kove650, qjSaisai600RS, cfmoto500SR, vogeSR150C, kove800XEasyConn, kove800XTravel24, kove450R, kove525X, kove450RR, kove450RRHighPerf
 
     case kove800XHard, voge250RR
     case benelli552X2024, benelli552X2024Test2, benelli552X2025, benelli552X2026
@@ -21,7 +21,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove450RRManIsland2: return .kove450RRH264
         case .shouqu, .shouqu5, .shouqu62, .shouqu5JPEG: return .shouqu
         case .kove625X, .moriniXCape1200: return .yunmo
-        case .kove450Rally, .kove800X, .kove450R: return .thinkerRide
+        case .kove450Rally, .kove800X, .kove450R, .kove525X: return .thinkerRide
         default: return .easyConn
         }
     }
@@ -42,7 +42,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .kove650: "凯越 650", .qjSaisai600RS: "钱江 26 款赛 600RS 竞技版",
             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
             .kove800XHard: "凯越 800X 硬汉", .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
-            .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
+            .kove450R: "凯越 450R（曼岛一代）", .kove525X: "凯越 525X（思骑）", .kove450RR: "凯越 450RR（曼岛二代）",
             .kove450RRHighPerf: "凯越 450RR 高性能版", .kove450RRManIsland2: "凯越 450RR 曼岛Ⅱ", .ufr150vvl: "豪爵 UFR150 VVL"]
         return CWL(names[self]!)
     }
@@ -64,6 +64,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .cfmoto800MTX { return 448 }
         if self == .wuyangNWG150 { return 1024 }
         if self == .ufr150vvl { return 800 }
+        if self == .kove525X { return 1280 }
         if self == .kove800XHard { return 592 }
         if self == .shouqu5JPEG { return 800 }
         if let shouquVideoSize { return shouquVideoSize.width }
@@ -76,6 +77,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .cfmoto800MTX { return 736 }
         if self == .wuyangNWG150 { return 600 }
         if self == .ufr150vvl { return 384 }
+        if self == .kove525X { return 640 }
         if self == .kove800XHard { return 800 }
         if self == .shouqu5JPEG { return 480 }
         if let shouquVideoSize { return shouquVideoSize.height }
@@ -96,6 +98,7 @@ enum MotorcycleProfile: String, CaseIterable {
     /// 本田车机固定把自己放在 P2P 网关位。
     var defaultAddress: String {
         if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return "192.168.0.1" }
+        if self == .kove525X { return "192.168.4.1" }
         if self == .zontes150D || self == .sundiroNS125LA || self == .kove450RRManIsland2 || self == .kove800XHard { return "192.168.13.1" }
         if self == .zongshenRT150E { return "" }
         return transport == .yunmo ? "192.168.4.1" : ""
@@ -134,6 +137,9 @@ enum MotorcycleProfile: String, CaseIterable {
         }
         if self == .ufr150vvl {
             return CWL("加入仪表 Wi-Fi，打开仪表互联页面，再启动 CarPlay。")
+        }
+        if self == .kove525X {
+            return CWL("沿用摩投凯越 450RR 思骑默认画布：仪表推流 1280×640，CarPlay 画在 y=78、高 484 的视口里，上下各留 78。图标物理宽度 100 mm。先彻底退出思骑出行，加入仪表 Wi-Fi，扫描并选择仪表蓝牙后再启动。默认地址 192.168.4.1。若仍停在骑行界面，长按左侧向上键。")
         }
         if self == .kove800XHard { return CWL("加入仪表 Wi-Fi 后启动 CarPlay，再按仪表 ESC 键进入投屏页。使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。") }
         if self == .kove450RRManIsland2 {

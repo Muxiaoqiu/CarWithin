@@ -383,9 +383,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case zontes150D = 60
         case cfmoto800MTX = 61
         case voge250RR = 62
+        case kove525X = 63
         case carLinkDirect = 201
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
+        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove525X, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -483,6 +484,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .kove800XHard: return .kove800XHard
             case .kove800XTravel24: return .kove800XTravel24
             case .kove450R: return .kove450R
+            case .kove525X: return .kove525X
             case .kove450RR: return .kove450RR
             case .kove450RRHighPerf: return .kove450RRHighPerf
             case .ufr150vvl: return .ufr150vvl
@@ -1446,8 +1448,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             // 800MT-X 为 7 寸竖屏，将横屏语义的图标宽度按比例折算为竖屏物理宽，避免 CarPlay 按 15 寸竖屏缩小图标与字号。
             let icon = profile == .cfmoto800MTX
                 ? max(100, min(400, Int((Double(baseIcon) * Double(profile.width) / Double(profile.height)).rounded())))
-                : baseIcon
-            return DisplayPlan(width: profile.width, height: profile.height, fps: 30, codec: .h264, iconWidthMM: icon)
+                : profile == .kove525X ? 100 : baseIcon
+            let canvas = streamCanvas(for: profile)
+            return DisplayPlan(width: canvas.width, height: canvas.height, fps: 30, codec: .h264, iconWidthMM: icon)
         }
         if let cfmoto = cfmotoProfile {
             let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
@@ -3046,7 +3049,7 @@ extension ReceiverViewController {
             (CWL("贝纳利"), [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK]), (CWL("无极"), [.vogeDS800X, .vogeSR150C, .voge250RR]),
             (CWL("升仕"), [.zontes150D, .zontes368E, .zontes368G, .zontes703RR]),
             (CWL("钱江"), [.qjSRT550, .qjSaisai450, .qjSaisai600RS]),
-            (CWL("凯越"), [.kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24, .kove800XHard]),
+            (CWL("凯越"), [.kove525X, .kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24, .kove800XHard]),
             (CWL("摩托莫里尼"), [.moriniXCape1200])
         ]
         headUnitOutput.groups = brands.map { ChoiceMenu.Group(title: $0.0, indices: $0.1.map(\.menuIndex)) }
@@ -3725,9 +3728,15 @@ extension ReceiverViewController {
     fileprivate func displayPage() -> SettingsPageController {
         page(CWL("画面")) { [unowned self] in
             if let profile = outputMode.motorcycleProfile {
-                return [SettingsSection(profile.title, footer: profile.instructions, [.info(CWL("仪表画面"), profile.detail)]),
-                    viewAreaSection(),
-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)])]
+                let canvas = streamCanvas(for: profile)
+                let picture = profile.transport == .thinkerRide
+                    ? "ThinkerRide · H.264 · \(canvas.width)×\(canvas.height) · 30 FPS" + (canvas.isCustom ? CWL(" · 已改") : "")
+                    : profile.detail
+                var sections = [SettingsSection(profile.title, footer: profile.instructions, [.info(CWL("仪表画面"), picture)])]
+                if profile.transport == .thinkerRide { sections.append(streamCanvasSection(profile)) }
+                sections.append(viewAreaSection())
+                sections.append(SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)]))
+                return sections
             }
             if let cfmoto = cfmotoProfile {
                 let name = outputMode == .cfmoto5 ? CWL("春风 5 寸") : CWL("春风 6.2 寸")
@@ -3812,6 +3821,63 @@ extension ReceiverViewController {
                 ]),
                 SettingsSection(footer: editingLockedFooter, [])
             ].filter { !$0.rows.isEmpty || $0.footer != nil }
+        }
+    }
+
+    /// 思骑推流与 CarPlay 共用的画面尺寸。其他摩托输出仍用型号默认值。
+    private func streamCanvas(for profile: MotorcycleProfile) -> StreamCanvas.Size {
+        guard profile.transport == .thinkerRide else {
+            return StreamCanvas.Size(width: profile.width, height: profile.height, isCustom: false)
+        }
+        return StreamCanvas.resolve(output: outputMode.rawValue, defaultWidth: profile.width, defaultHeight: profile.height)
+    }
+
+    private func streamCanvasSection(_ profile: MotorcycleProfile) -> SettingsSection {
+        SettingsSection(footer: CWL("改的是发给仪表的整帧宽高，停止投屏后填写，下次启动生效。宽高取偶数，每边 320–1920，总像素不超过 1920×1080。上下黑边仍在「CarPlay 显示区域」里调。"), [
+            .page(CWL("推流画布"), icon: ("rectangle.dashed", .systemGreen), detail: { [unowned self] in
+                let canvas = self.streamCanvas(for: profile)
+                return "\(canvas.width)×\(canvas.height)" + (canvas.isCustom ? "" : CWL("（默认）"))
+            }) { [unowned self] in self.streamCanvasPage(profile) }
+        ])
+    }
+
+    fileprivate func streamCanvasPage(_ profile: MotorcycleProfile) -> SettingsPageController {
+        let output = outputMode.rawValue
+        return page(CWL("推流画布")) { [unowned self] in
+            let current = StreamCanvas.resolve(output: output, defaultWidth: profile.width, defaultHeight: profile.height)
+            func numberField(_ value: Int) -> UITextField {
+                let field = UITextField(frame: CGRect(x: 0, y: 0, width: 88, height: 34))
+                field.text = "\(value)"
+                field.keyboardType = .numberPad
+                field.textAlignment = .right
+                field.borderStyle = .roundedRect
+                field.font = .monospacedDigitSystemFont(ofSize: 17, weight: .regular)
+                field.isEnabled = !self.running
+                return field
+            }
+            let widthField = numberField(current.width)
+            let heightField = numberField(current.height)
+            let commit = UIAction { [unowned self, unowned widthField, unowned heightField] _ in
+                guard !self.running else { return }
+                let width = Int(widthField.text ?? "") ?? current.width
+                let height = Int(heightField.text ?? "") ?? current.height
+                StreamCanvas.save(output: output, width: width, height: height)
+                (self.settingsNavigation?.topViewController as? SettingsPageController)?.reload()
+            }
+            widthField.addAction(commit, for: .editingDidEnd)
+            heightField.addAction(commit, for: .editingDidEnd)
+            return [
+                SettingsSection(profile.title, footer: (self.editingLockedFooter.map { $0 + "\n" } ?? "")
+                    + CWL("默认 {1}×{2}。输入后点空白处保存，超出范围会自动收到允许的偶数。", [String(profile.width), String(profile.height)]), [
+                    .control(CWL("宽"), widthField),
+                    .control(CWL("高"), heightField)
+                ]),
+                SettingsSection([.action(CWL("恢复默认"), icon: ("arrow.counterclockwise", .systemGray)) { [unowned self] in
+                    guard !self.running else { return }
+                    StreamCanvas.clear(output: output)
+                    (self.settingsNavigation?.topViewController as? SettingsPageController)?.reload()
+                }])
+            ]
         }
     }
 

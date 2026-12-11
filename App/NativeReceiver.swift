@@ -297,6 +297,7 @@ final class NativeReceiver {
                     let target = address.isEmpty ? (PxcConnection.gateway(for: configuration.address) ?? profile.defaultAddress) : address
                     self.motorcycle.start(localAddress: configuration.address, targetAddress: target,
                         device: configuration.motorcycleBluetoothID, profile: profile,
+                        canvasWidth: configuration.width, canvasHeight: configuration.height,
                         eryaVideoPort: configuration.eryaVideoPort, eryaControlPort: configuration.eryaControlPort,
                         onState: state, onLog: log, requestKeyframe: keyframe)
                 }

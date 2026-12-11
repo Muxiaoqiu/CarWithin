@@ -13,8 +13,15 @@ final class ThinkerRideConnection: @unchecked Sendable {
     private var timers: [DispatchSourceTimer] = []
     private let ble = ThinkerRideBLE()
     private let profile: MotorcycleProfile
+    private let width: Int
+    private let height: Int
     private let log: (String) -> Void
-    init(profile: MotorcycleProfile, log: @escaping (String) -> Void) { self.profile = profile; self.log = log }
+    init(profile: MotorcycleProfile, width: Int? = nil, height: Int? = nil, log: @escaping (String) -> Void) {
+        self.profile = profile
+        self.width = width ?? profile.width
+        self.height = height ?? profile.height
+        self.log = log
+    }
     private func track(_ sock: TailingSocket) throws -> TailingSocket {
         condition.lock(); defer { condition.unlock() }
         guard !closed else { sock.close(); throw TailingError.closed }
@@ -33,7 +40,7 @@ final class ThinkerRideConnection: @unchecked Sendable {
                         case 17818: try control(socket)
                         case 15457: pulse(socket, interval: 0.2)
                         default:
-                            try socket.write(ThinkerRideProtocol.videoHeader(width: profile.width, height: profile.height))
+                            try socket.write(ThinkerRideProtocol.videoHeader(width: width, height: height))
                             pulse(socket, interval: 2)
                             condition.lock(); video = socket; condition.broadcast(); condition.unlock()
                         }
@@ -50,7 +57,7 @@ final class ThinkerRideConnection: @unchecked Sendable {
             while !closed && error == nil && (video == nil || !paired) {
                 if !condition.wait(until: deadline) { throw TailingError.timeout("等待仪表回连视频；450 Rally 请在仪表上长按向上键") }
             }
-            try checkLocked(); return (profile.width, profile.height)
+            try checkLocked(); return (width, height)
         } catch { close(); throw error }
     }
     private func control(_ socket: TailingSocket) throws {

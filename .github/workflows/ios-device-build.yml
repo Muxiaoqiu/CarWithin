@@ -1,0 +1,43 @@
+name: iOS device build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  iphoneos:
+    name: Unsigned iPhoneOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate Xcode project
+        run: python3 Tools/generate_project.py
+      - name: Build for iPhone
+        run: >
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit
+          -configuration Release -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          CODE_SIGNING_ALLOWED=NO
+          -derivedDataPath build/source
+      - name: Package unsigned IPA
+        run: |
+          app="build/source/Build/Products/Release-iphoneos/TDSCarKit.app"
+          test -d "$app"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry CarWithin-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: CarWithin-ios-unsigned
+          path: CarWithin-ios-unsigned.ipa
+          if-no-files-found: error

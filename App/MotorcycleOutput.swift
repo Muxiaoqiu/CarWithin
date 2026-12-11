@@ -14,6 +14,7 @@ final class MotorcycleOutput {
     deinit { stop() }
 
     func start(localAddress: String, targetAddress: String, device: UUID?, profile: MotorcycleProfile,
+               canvasWidth: Int? = nil, canvasHeight: Int? = nil,
                eryaVideoPort: UInt16 = 11111, eryaControlPort: UInt16 = 11113,
                koveContext: (() -> Kove450RRRecovery.Availability)? = nil,
                kovePolicy: Kove450RRRecovery.Policy = .init(),
@@ -21,7 +22,8 @@ final class MotorcycleOutput {
                requestKeyframe: @escaping () -> Void) {
         stop(koveReason: "source/output replaced")
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
-                           device: device, profile: profile, eryaVideoPort: eryaVideoPort, eryaControlPort: eryaControlPort,
+                           device: device, profile: profile, canvasWidth: canvasWidth, canvasHeight: canvasHeight,
+                           eryaVideoPort: eryaVideoPort, eryaControlPort: eryaControlPort,
                            koveContext: koveContext, kovePolicy: kovePolicy, onState: onState, onLog: onLog, requestKeyframe: requestKeyframe)
         session = next
         next.start()
@@ -85,7 +87,7 @@ final class MotorcycleOutput {
         private var statusRevision: UInt64?
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, device: UUID?,
-             profile: MotorcycleProfile, eryaVideoPort: UInt16, eryaControlPort: UInt16,
+             profile: MotorcycleProfile, canvasWidth: Int?, canvasHeight: Int?, eryaVideoPort: UInt16, eryaControlPort: UInt16,
              koveContext: (() -> Kove450RRRecovery.Availability)?, kovePolicy: Kove450RRRecovery.Policy, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void) {
             self.queue = queue
@@ -95,11 +97,12 @@ final class MotorcycleOutput {
                 target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort,
                 policy: kovePolicy, context: koveContext, log: onLog) : nil
             self.profile = profile
-            self.encodeWidth = profile.width
-            self.encodeHeight = profile.height
+            self.encodeWidth = canvasWidth ?? profile.width
+            self.encodeHeight = canvasHeight ?? profile.height
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
             self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
-            self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
+            self.thinker = profile.transport == .thinkerRide
+                ? ThinkerRideConnection(profile: profile, width: encodeWidth, height: encodeHeight, log: onLog) : nil
             self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, jpeg5: profile == .shouqu5JPEG, pushVideo: profile == .shouqu62, log: onLog) : nil
             self.onState = onState
             self.onLog = onLog
@@ -419,7 +422,7 @@ final class MotorcycleOutput {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
                     encoder = try H264Encoder(width: encodeWidth, height: encodeHeight,
                                               fps: profile == .kove650 ? 25 : profile.fps,
-                                              bitrate: shouquSQBitrate ?? (kove450RR != nil ? Kove450RRProtocol.encoderBitrate : profile.width * profile.height * 3),
+                                              bitrate: shouquSQBitrate ?? (kove450RR != nil ? Kove450RRProtocol.encoderBitrate : (thinker != nil ? encodeWidth * encodeHeight * 3 : profile.width * profile.height * 3)),
                                               profileLevel: kove450RR != nil ? kVTProfileLevel_H264_Main_3_0 : kVTProfileLevel_H264_Baseline_AutoLevel) { [weak self] result in
                         guard let self else { return }
                         self.lock.withLock { self.encoded = result }
