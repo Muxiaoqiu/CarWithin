@@ -139,7 +139,7 @@ enum MotorcycleProfile: String, CaseIterable {
             return CWL("加入仪表 Wi-Fi，打开仪表互联页面，再启动 CarPlay。")
         }
         if self == .kove525X {
-            return CWL("沿用摩投凯越 450RR 思骑默认画布：仪表推流 1280×640，CarPlay 画在 y=78、高 484 的视口里，上下各留 78。图标物理宽度 100 mm。先彻底退出思骑出行，加入仪表 Wi-Fi，扫描并选择仪表蓝牙后再启动。默认地址 192.168.4.1。若仍停在骑行界面，长按左侧向上键。")
+            return CWL("按摩投凯越 450RR 思骑连接：CarPlay 1280×560，合成到仪表推流 1280×640 的 y=78、高 484。图标物理宽度 100 mm。先彻底退出思骑出行，加入仪表 Wi-Fi，扫描并选择仪表蓝牙后再启动。默认地址 192.168.4.1。若仍停在骑行界面，长按左侧向上键。")
         }
         if self == .kove800XHard { return CWL("加入仪表 Wi-Fi 后启动 CarPlay，再按仪表 ESC 键进入投屏页。使用 iPhone 操作，声音由 iPhone 或蓝牙设备输出。") }
         if self == .kove450RRManIsland2 {

@@ -36,14 +36,11 @@ struct DisplayViewArea: Equatable {
 
     // Persisted output ID for the 800X Hard instrument, whose own bar covers the bottom 30 pixels.
     private static let kove800XHardOutputID = 46
-    /// 凯越 525X 思骑，对应摩投 450RR 默认画布：1280×640 帧内 y=78、高 484。
-    private static let kove525XOutputID = 63
     private static func key(_ output: Int) -> String { "carPlayViewArea.\(output)" }
 
     static func load(output: Int, defaults: UserDefaults = .standard) -> DisplayViewArea {
         guard let values = defaults.array(forKey: key(output)) as? [Int], values.count == 4 else {
             if output == kove800XHardOutputID { return DisplayViewArea(bottom: 30) }
-            if output == kove525XOutputID { return DisplayViewArea(top: 78, bottom: 78) }
             return .full
         }
         return DisplayViewArea(left: values[0], right: values[1], top: values[2], bottom: values[3])

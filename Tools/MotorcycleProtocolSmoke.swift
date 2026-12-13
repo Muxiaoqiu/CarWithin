@@ -24,7 +24,7 @@ struct CfmotoProfile {
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
     static let connected = DispatchSemaphore(value: 0)
-    func connect(id: UUID, byteCat: Bool, ready: @escaping () -> Void, failure: @escaping (String) -> Void) { ready(); Self.connected.signal() }
+    func connect(id: UUID, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) { ready(); Self.connected.signal() }
     func stop() {}
 }
 @main struct MotorcycleProtocolTests {
@@ -163,6 +163,7 @@ final class ThinkerRideBLE {
         try socketFlow()
         try socketFlow(kove625X: true)
         try thinkerFlow()
+        try siqiFlow()
         print("PASS motorcycle: Erya/Yunmo wire fixtures, bounds, JPEG, BLE framing, TCP negotiation, ACK backpressure, cancellation")
     }
     static func ityH264Flow() throws {
@@ -313,6 +314,34 @@ final class ThinkerRideBLE {
         var rejected = false
         do { try connection.send(sample) } catch { rejected = true }
         try expect(rejected, "Thinker stopped connection rejects frames")
+    }
+    static func siqiFlow() throws {
+        let connection = ThinkerRideConnection(profile: .kove525X, width: 1280, height: 640, log: { _ in })
+        let failureBox = Box<Error?>(nil), started = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            defer { started.signal() }
+            do { _ = try connection.start(local: "127.0.0.1", target: "127.0.0.1", device: UUID()) }
+            catch { failureBox.set(error) }
+        }
+        try expect(ThinkerRideBLE.connected.wait(timeout: .now() + 3) == .success, "525X listeners ready")
+        let control = try TailingSocket.create(), video = try TailingSocket.create()
+        defer { connection.close(); control.close(); video.close() }
+        try control.connect(localIP: "127.0.0.1", remoteIP: "127.0.0.1", port: 17818)
+        let opening = ThinkerRideProtocol.siqiOpening
+        try expect(try control.readExactly(opening.count, timeout: 2) == opening, "525X MoTou opening on 17818")
+        try control.write(Data("{\"status\":1}".utf8))
+        try video.connect(localIP: "127.0.0.1", remoteIP: "127.0.0.1", port: 15456)
+        try expect(try video.readExactly(69, timeout: 2) == ThinkerRideProtocol.videoHeader(width: 1280, height: 640), "525X video header")
+        try expect(started.wait(timeout: .now() + 2) == .success, "525X video ready without BLE gate")
+        if let failure = failureBox.get() { throw failure }
+        let early = Data([0, 0, 0, 1, 0x41])
+        let idr = Data([0, 0, 0, 1, 0x65, 0x88])
+        try connection.send(early, keyframe: false)
+        try connection.send(idr, keyframe: true)
+        try expect(try video.readExactly(idr.count, timeout: 2) == idr, "525X holds video until the first keyframe")
+        let delta = Data([0, 0, 0, 1, 0x41, 0x22])
+        try connection.send(delta, keyframe: false)
+        try expect(try video.readExactly(delta.count, timeout: 2) == delta, "525X video carries H.264 only")
     }
     static func socketFlow(kove625X: Bool = false) throws {
         let server = try TailingSocket.listening(localIP: "127.0.0.1", port: 8200)

@@ -1450,6 +1450,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 ? max(100, min(400, Int((Double(baseIcon) * Double(profile.width) / Double(profile.height)).rounded())))
                 : profile == .kove525X ? 100 : baseIcon
             let canvas = streamCanvas(for: profile)
+            if profile == .kove525X {
+                let carPlayHeight = max(2, (canvas.height * 560 / 640) & ~1)
+                return DisplayPlan(width: canvas.width, height: carPlayHeight, fps: 30, codec: .h264, iconWidthMM: icon)
+            }
             return DisplayPlan(width: canvas.width, height: canvas.height, fps: 30, codec: .h264, iconWidthMM: icon)
         }
         if let cfmoto = cfmotoProfile {
@@ -1791,7 +1795,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         config.width = plan.width; config.height = plan.height
         config.maxFPS = plan.fps; config.videoCodec = plan.codec
         config.widthPhysicalMM = plan.iconWidthMM
-        config.viewArea = DisplayViewArea.load(output: outputMode.rawValue)
+        config.viewArea = outputMode.motorcycleProfile == .kove525X
+            ? .full : DisplayViewArea.load(output: outputMode.rawValue)
         config.browserPerformance = selectedPerformance
         config.showTouches = showTouchesSwitch.isOn
         if carButtonSwitch.isOn {
@@ -3729,12 +3734,21 @@ extension ReceiverViewController {
         page(CWL("画面")) { [unowned self] in
             if let profile = outputMode.motorcycleProfile {
                 let canvas = streamCanvas(for: profile)
-                let picture = profile.transport == .thinkerRide
-                    ? "ThinkerRide · H.264 · \(canvas.width)×\(canvas.height) · 30 FPS" + (canvas.isCustom ? CWL(" · 已改") : "")
-                    : profile.detail
+                let picture: String
+                if profile == .kove525X {
+                    let carPlayHeight = max(2, (canvas.height * 560 / 640) & ~1)
+                    let viewportTop = canvas.height * 78 / 640
+                    let viewportHeight = canvas.height * 484 / 640
+                    picture = "ThinkerRide · CarPlay \(canvas.width)×\(carPlayHeight) → 推流 \(canvas.width)×\(canvas.height) · y=\(viewportTop) h=\(viewportHeight)"
+                        + (canvas.isCustom ? CWL(" · 已改") : "")
+                } else if profile.transport == .thinkerRide {
+                    picture = "ThinkerRide · H.264 · \(canvas.width)×\(canvas.height) · 30 FPS" + (canvas.isCustom ? CWL(" · 已改") : "")
+                } else {
+                    picture = profile.detail
+                }
                 var sections = [SettingsSection(profile.title, footer: profile.instructions, [.info(CWL("仪表画面"), picture)])]
                 if profile.transport == .thinkerRide { sections.append(streamCanvasSection(profile)) }
-                sections.append(viewAreaSection())
+                if profile != .kove525X { sections.append(viewAreaSection()) }
                 sections.append(SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), iconSizeControl)]))
                 return sections
             }
@@ -3833,7 +3847,10 @@ extension ReceiverViewController {
     }
 
     private func streamCanvasSection(_ profile: MotorcycleProfile) -> SettingsSection {
-        SettingsSection(footer: CWL("改的是发给仪表的整帧宽高，停止投屏后填写，下次启动生效。宽高取偶数，每边 320–1920，总像素不超过 1920×1080。上下黑边仍在「CarPlay 显示区域」里调。"), [
+        let footer = profile == .kove525X
+            ? CWL("改的是发给仪表的推流宽高。525X 的 CarPlay 画布按摩投 16:7 缩小，再合成进推流画面的 y=78、高 484（高度同比）。停止投屏后填写，下次启动生效。宽高取偶数，每边 320–1920，总像素不超过 1920×1080。")
+            : CWL("改的是发给仪表的整帧宽高，停止投屏后填写，下次启动生效。宽高取偶数，每边 320–1920，总像素不超过 1920×1080。上下黑边仍在「CarPlay 显示区域」里调。")
+        SettingsSection(footer: footer, [
             .page(CWL("推流画布"), icon: ("rectangle.dashed", .systemGreen), detail: { [unowned self] in
                 let canvas = self.streamCanvas(for: profile)
                 return "\(canvas.width)×\(canvas.height)" + (canvas.isCustom ? "" : CWL("（默认）"))

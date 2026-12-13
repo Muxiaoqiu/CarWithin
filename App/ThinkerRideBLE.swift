@@ -24,6 +24,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var assembler = ThinkerRideProtocol.JSONStream()
     private var heartbeat: DispatchSourceTimer?
     private var wake: DispatchWorkItem?
+    private var resilient = false
     private var onDevice: ((Device) -> Void)?
     private var onReady: (() -> Void)?
     private var onFailure: ((String) -> Void)?
@@ -31,10 +32,12 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func scan(found: @escaping (Device) -> Void, failure: @escaping (String) -> Void) {
         queue.async { self.stopped = false; self.scanRequested = true; self.onDevice = found; self.onFailure = failure; self.beginScan() }
     }
-    func connect(id: UUID, byteCat: Bool, ready: @escaping () -> Void, failure: @escaping (String) -> Void) {
+    func connect(id: UUID, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) {
         queue.async {
-            self.stopped = false; self.selected = id; self.byteCat = byteCat; self.onReady = ready; self.onFailure = failure
+            self.stopped = false; self.selected = id; self.byteCat = byteCat; self.resilient = resilient
+            self.onReady = ready; self.onFailure = failure
             self.scanRequested = true; self.beginScan()
+            guard !resilient else { return }
             let token = self.generation
             self.queue.asyncAfter(deadline: .now() + 35) { [weak self] in
                 guard let self, !self.stopped, token == self.generation, !self.confirmed else { return }
@@ -70,7 +73,13 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) { p.discoverServices([CBUUID(string: ThinkerRideProtocol.service)]) }
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { fail(CWL("仪表蓝牙连接失败。")) }
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
-        if !stopped { fail(CWL("仪表蓝牙已断开，请重新启动投屏。")) }
+        guard !stopped else { return }
+        if resilient {
+            releaseLink()
+            queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.beginScan() }
+            return
+        }
+        fail(CWL("仪表蓝牙已断开，请重新启动投屏。"))
     }
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard error == nil, let service = p.services?.first(where: { $0.uuid == CBUUID(string: ThinkerRideProtocol.service) }) else { fail(CWL("未找到仪表投屏蓝牙服务。")); return }
@@ -96,7 +105,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         self.wake = wake
         queue.asyncAfter(deadline: .now() + 2.2, execute: wake)
         let timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.schedule(deadline: .now(), repeating: 5)
+        timer.schedule(deadline: .now() + (resilient ? 2.5 : 0.0), repeating: 5)
         timer.setEventHandler { [weak self] in self?.enqueue("{\"msg_id\":25,\"msg_type\":24,\"msg_source\":2,\"status\":1}") }
         heartbeat = timer; timer.resume()
     }
@@ -128,14 +137,56 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
     private func pump() {
         guard !pumping, !pending.isEmpty, !stopped, let p = peripheral, let c = writeCharacteristic else { return }
-        guard c.properties.contains(.writeWithoutResponse), p.canSendWriteWithoutResponse else { return }
-        let data = pending.removeFirst()
-        guard data.count <= p.maximumWriteValueLength(for: .withoutResponse) else { fail(CWL("仪表蓝牙写入长度不足，当前固件暂不兼容。")); return }
-        pumping = true; p.writeValue(data, for: c, type: .withoutResponse)
-        queue.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.pumping = false; self?.pump() }
+        let data = pending[0]
+        let without = c.properties.contains(.writeWithoutResponse)
+            && data.count <= p.maximumWriteValueLength(for: .withoutResponse)
+        if without {
+            guard p.canSendWriteWithoutResponse else { return }
+            pending.removeFirst()
+            pumping = true
+            p.writeValue(data, for: c, type: .withoutResponse)
+        } else if resilient, c.properties.contains(.write),
+                  data.count <= p.maximumWriteValueLength(for: .withResponse) {
+            pending.removeFirst()
+            pumping = true
+            p.writeValue(data, for: c, type: .withResponse)
+        } else if c.properties.contains(.writeWithoutResponse) {
+            fail(CWL("仪表蓝牙写入长度不足，当前固件暂不兼容。"))
+            return
+        } else {
+            return
+        }
+        queue.asyncAfter(deadline: .now() + (resilient ? 0.12 : 0.15)) { [weak self] in self?.pumping = false; self?.pump() }
     }
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) { pump() }
-    private func fail(_ message: String) { let callback = onFailure; stopInternal(); DispatchQueue.main.async { callback?(message) } }
+    private func releaseLink() {
+        heartbeat?.cancel(); heartbeat = nil
+        wake?.cancel(); wake = nil
+        pending.removeAll(); pumping = false; confirmed = false
+        let current = peripheral
+        peripheral = nil
+        writeCharacteristic = nil
+        if let current {
+            current.delegate = nil
+            central.cancelPeripheralConnection(current)
+        }
+    }
+    private func fail(_ message: String) {
+        if resilient && !stopped {
+            releaseLink()
+            let callback = onFailure
+            DispatchQueue.main.async { callback?(message) }
+            guard central.state == .poweredOn else { return }
+            queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, !self.stopped, self.peripheral == nil else { return }
+                self.beginScan()
+            }
+            return
+        }
+        let callback = onFailure
+        stopInternal()
+        DispatchQueue.main.async { callback?(message) }
+    }
     func stop() {
         queue.async {
             if self.confirmed { self.mirror(false) }

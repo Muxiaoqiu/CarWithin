@@ -97,8 +97,17 @@ final class MotorcycleOutput {
                 target: targetAddress, videoPort: eryaVideoPort, controlPort: eryaControlPort,
                 policy: kovePolicy, context: koveContext, log: onLog) : nil
             self.profile = profile
-            self.encodeWidth = canvasWidth ?? profile.width
-            self.encodeHeight = canvasHeight ?? profile.height
+            if profile == .kove525X {
+                // CarPlay 画布是 16:7（默认 1280×560），推流帧保持摩投的 1280×640。
+                let carPlayHeight = canvasHeight ?? 560
+                self.encodeWidth = canvasWidth ?? profile.width
+                var streamHeight = carPlayHeight * 640 / 560
+                if streamHeight % 2 != 0 { streamHeight += 1 }
+                self.encodeHeight = streamHeight
+            } else {
+                self.encodeWidth = canvasWidth ?? profile.width
+                self.encodeHeight = canvasHeight ?? profile.height
+            }
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
             self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide
@@ -186,7 +195,7 @@ final class MotorcycleOutput {
                             }
                             guard let recovered else { throw TailingError.timeout("等待 H.264 编码画面") }
                             if let erya { try erya.sendH264(recovered.data) }
-                            else { try thinker?.send(recovered.data) }
+                            else { try thinker?.send(recovered.data, keyframe: true) }
                             try shouqu?.sendVideo(recovered.data)
                             first = false
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264")
@@ -200,7 +209,7 @@ final class MotorcycleOutput {
                             guard sent else { continue }
                         }
                         if let erya { try erya.sendH264(result.data) }
-                        else { try thinker?.send(result.data) }
+                        else { try thinker?.send(result.data, keyframe: result.isKeyframe) }
                         try shouqu?.sendVideo(result.data)
                         first = false
                         report("正在投屏 · \(encodeWidth)×\(encodeHeight) · H.264", revision: revision)
@@ -456,6 +465,7 @@ final class MotorcycleOutput {
 
         private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {
             let width = encodeWidth, height = encodeHeight
+            if profile == .kove525X { return try siqiFittedImage(image, width: width, height: height) }
             if CVPixelBufferGetWidth(image) == width, CVPixelBufferGetHeight(image) == height { return image }
             var buffer: CVPixelBuffer?
             let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
@@ -471,6 +481,32 @@ final class MotorcycleOutput {
                 y: (CGFloat(height) - scaled.extent.height) / 2))
             let bounds = CGRect(x: 0, y: 0, width: width, height: height)
             compositor.render(positioned.composited(over: CIImage(color: .black)).cropped(to: bounds),
+                              to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
+            return buffer
+        }
+
+        /// 把摩投的 16:7 CarPlay 画布缩进 1280×640 的 y=78、高 484。上下黑边由这里填，不交给 CarPlay 的 viewArea。
+        private func siqiFittedImage(_ image: CVPixelBuffer, width: Int, height: Int) throws -> CVPixelBuffer {
+            let viewportTop = height * 78 / 640
+            let viewportHeight = max(2, (height * 484 / 640) & ~1)
+            var buffer: CVPixelBuffer?
+            let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
+                                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
+            guard status == kCVReturnSuccess, let buffer else {
+                throw ConfigurationError("无法分配\(profile.title)缩放画面（\(status)）")
+            }
+            let source = CIImage(cvPixelBuffer: image)
+            let ext = source.extent
+            let ciY = CGFloat(height - viewportTop - viewportHeight)
+            let viewport = CGRect(x: 0, y: ciY, width: CGFloat(width), height: CGFloat(viewportHeight))
+            let transformed = source
+                .transformed(by: CGAffineTransform(translationX: -ext.origin.x, y: -ext.origin.y))
+                .transformed(by: CGAffineTransform(scaleX: CGFloat(width) / max(1, ext.width),
+                                                   y: CGFloat(viewportHeight) / max(1, ext.height)))
+                .transformed(by: CGAffineTransform(translationX: 0, y: ciY))
+                .cropped(to: viewport)
+            let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            compositor.render(transformed.composited(over: CIImage(color: .black).cropped(to: bounds)),
                               to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
             return buffer
         }
