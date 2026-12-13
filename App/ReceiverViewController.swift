@@ -3850,7 +3850,7 @@ extension ReceiverViewController {
         let footer = profile == .kove525X
             ? CWL("改的是发给仪表的推流宽高。525X 的 CarPlay 画布按摩投 16:7 缩小，再合成进推流画面的 y=78、高 484（高度同比）。停止投屏后填写，下次启动生效。宽高取偶数，每边 320–1920，总像素不超过 1920×1080。")
             : CWL("改的是发给仪表的整帧宽高，停止投屏后填写，下次启动生效。宽高取偶数，每边 320–1920，总像素不超过 1920×1080。上下黑边仍在「CarPlay 显示区域」里调。")
-        SettingsSection(footer: footer, [
+        return SettingsSection(footer: footer, [
             .page(CWL("推流画布"), icon: ("rectangle.dashed", .systemGreen), detail: { [unowned self] in
                 let canvas = self.streamCanvas(for: profile)
                 return "\(canvas.width)×\(canvas.height)" + (canvas.isCustom ? "" : CWL("（默认）"))
