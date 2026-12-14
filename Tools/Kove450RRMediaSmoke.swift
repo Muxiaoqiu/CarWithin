@@ -13,7 +13,7 @@ struct CfmotoProfile {
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
-    func connect(id: UUID, byteCat: Bool, ready: @escaping () -> Void, failure: @escaping (String) -> Void) { fatalError("Wrong transport") }
+    func connect(id: UUID?, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) { fatalError("Wrong transport") }
     func stop() {}
 }
 

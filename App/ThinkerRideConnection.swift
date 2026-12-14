@@ -30,11 +30,14 @@ final class ThinkerRideConnection: @unchecked Sendable {
         guard !closed else { sock.close(); throw TailingError.closed }
         resources.append(sock); return sock
     }
-    func start(local: String, target: String, device: UUID) throws -> (Int, Int) {
+    func start(local: String, target: String, device: UUID?) throws -> (Int, Int) {
         do {
+            if !siqi && device == nil { throw ConfigurationError(CWL("请先扫描并选择仪表蓝牙。")) }
             // All listeners must be ready before BLE mirror-start makes the dash dial in.
+            // 525X listens on every interface, matching MoTou, so the dash can dial the phone.
+            let bindAddress = siqi ? "0.0.0.0" : local
             for port: UInt16 in [17818, 15457, 15456] {
-                let listener = try track(TailingSocket.listening(localIP: local, port: port))
+                let listener = try track(TailingSocket.listening(localIP: bindAddress, port: port))
                 DispatchQueue.global(qos: .userInitiated).async { [self] in
                     if siqi {
                         serveSiqi(listener, port: port, target: target)
@@ -81,7 +84,7 @@ final class ThinkerRideConnection: @unchecked Sendable {
             condition.unlock()
             if stop { return }
             do {
-                let socket = try listener.accept(remoteIP: target)
+                let socket = try listener.accept(remoteIP: target, allowAnyPeer: siqi)
                 previous?.close()
                 previous = try track(socket)
                 switch port {

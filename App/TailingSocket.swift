@@ -75,7 +75,7 @@ final class TailingSocket: @unchecked Sendable {
         }
     }
 
-    func accept(remoteIP: String) throws -> TailingSocket {
+    func accept(remoteIP: String, allowAnyPeer: Bool = false) throws -> TailingSocket {
         let fd = try duplicate()
         defer { release(fd) }
         while true {
@@ -90,8 +90,8 @@ final class TailingSocket: @unchecked Sendable {
                 throw TailingError.system(CWL("接受 TCP"), errno)
             }
             let expected = try Self.address(remoteIP, 0)
-            guard address.sin_family == sa_family_t(AF_INET),
-                  address.sin_addr.s_addr == expected.sin_addr.s_addr else {
+            let samePeer = address.sin_addr.s_addr == expected.sin_addr.s_addr
+            guard address.sin_family == sa_family_t(AF_INET), allowAnyPeer || samePeer else {
                 Darwin.close(accepted)
                 continue
             }

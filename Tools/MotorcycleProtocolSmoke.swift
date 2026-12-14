@@ -24,7 +24,7 @@ struct CfmotoProfile {
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
     static let connected = DispatchSemaphore(value: 0)
-    func connect(id: UUID, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) { ready(); Self.connected.signal() }
+    func connect(id: UUID?, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) { ready(); Self.connected.signal() }
     func stop() {}
 }
 @main struct MotorcycleProtocolTests {

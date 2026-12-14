@@ -13,6 +13,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var peripheral: CBPeripheral?
     private var writeCharacteristic: CBCharacteristic?
     private var selected: UUID?
+    private var autoPick: DispatchWorkItem?
     private var byteCat = false
     private var sequence: UInt16 = 0
     private var pending: [Data] = []
@@ -32,7 +33,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     func scan(found: @escaping (Device) -> Void, failure: @escaping (String) -> Void) {
         queue.async { self.stopped = false; self.scanRequested = true; self.onDevice = found; self.onFailure = failure; self.beginScan() }
     }
-    func connect(id: UUID, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) {
+    func connect(id: UUID?, byteCat: Bool, resilient: Bool = false, ready: @escaping () -> Void, failure: @escaping (String) -> Void) {
         queue.async {
             self.stopped = false; self.selected = id; self.byteCat = byteCat; self.resilient = resilient
             self.onReady = ready; self.onFailure = failure
@@ -50,15 +51,26 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         guard central.state == .poweredOn else {
             if central.state != .unknown && central.state != .resetting { fail(CWL("请开启蓝牙并允许 CarWithin 使用蓝牙。")) }; return
         }
-        if let selected, let p = central.retrievePeripherals(withIdentifiers: [selected]).first {
+        if !resilient, let selected, let p = central.retrievePeripherals(withIdentifiers: [selected]).first {
             connectPeripheral(p); return
         }
         central.scanForPeripherals(withServices: [CBUUID(string: ThinkerRideProtocol.service)])
+        if resilient, selected != nil {
+            autoPick?.cancel()
+            let pick = DispatchWorkItem { [weak self] in
+                guard let self, !self.stopped, self.peripheral == nil else { return }
+                if let first = self.devices.values.first { self.connectPeripheral(first) }
+            }
+            autoPick = pick
+            queue.asyncAfter(deadline: .now() + 2.5, execute: pick)
+        }
     }
     func centralManagerDidUpdateState(_ central: CBCentralManager) { beginScan() }
     func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         devices[p.identifier] = p
-        if let selected {
+        if resilient, selected == nil {
+            connectPeripheral(p)
+        } else if let selected {
             if p.identifier == selected { connectPeripheral(p) }
         } else {
             let item = Device(id: p.identifier, name: p.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? "ThinkerRide")
@@ -162,6 +174,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private func releaseLink() {
         heartbeat?.cancel(); heartbeat = nil
         wake?.cancel(); wake = nil
+        autoPick?.cancel(); autoPick = nil
         pending.removeAll(); pumping = false; confirmed = false
         let current = peripheral
         peripheral = nil
@@ -196,6 +209,7 @@ final class ThinkerRideBLE: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
     private func stopInternal() {
         generation += 1; stopped = true; scanRequested = false; central.stopScan(); heartbeat?.cancel(); heartbeat = nil
+        autoPick?.cancel(); autoPick = nil
         wake?.cancel(); wake = nil
         wake?.cancel(); wake = nil
         pending.removeAll(); pumping = false; sequence = 0; assembler = .init(); confirmed = false
